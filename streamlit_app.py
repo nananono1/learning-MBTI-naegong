@@ -1,28 +1,27 @@
 # learning_mbti_app.py
 # ─────────────────────────────────────────────
-# 📘 학습 MBTI (LMBI) – 결과 전용 페이지 분리 + 축 hover/tap 설명 패널
+# 📘 학습 MBTI (LMBI) – 밝은 톤 UI + 결과 페이지 분리 + 축 hover/tap 설명 패널
 # - 48문항, 4축, 16유형
 # - 테스트 페이지와 결과 페이지를 세션 상태로 분리
-# - 결과 페이지에서 왼쪽의 4개 막대(동기/전략/정보/집중)에 마우스를 올리거나(PC)
-#   모바일/태블릿에서 탭하면 오른쪽 설명 박스가 해당 축 설명으로 변경
-# - 사용자에게 보여줄 텍스트는 최대한 “공감형”으로 구성
+# - 결과 페이지에서 왼쪽 4개 막대(동기/전략/정보/집중)에
+#   마우스를 올리거나(PC) 탭하면(모바일) 아래 설명 박스 내용이 축별로 변경
 # - 실행: streamlit run learning_mbti_app.py
 # ─────────────────────────────────────────────
 
-import random   # 문항 순서를 섞기 위해 사용
-import json     # 파이썬 dict를 JS에 넘길 때 문자열로 변환하기 위해 사용
+import random   # 문항 순서 섞기용
+import json     # 파이썬 dict → JS 전달용 문자열 변환
 import streamlit as st  # Streamlit 웹앱 프레임워크
 
 # ─────────────────────────────────────────────
 # 1. 문항 정의
-#    각 문항은 (질문텍스트, 축이름, 극성코드) 로 구성합니다.
+#    각 문항: (질문텍스트, 축이름, 극성코드)
 #    - 축: A(동기) / B(전략) / C(정보) / D(집중)
 #    - 극성코드:
 #        A축: M(내적동기) / E(외적동기)
 #        B축: P(계획형) / X(탐험형)
 #        C축: C(구조형) / I(직관형)
 #        D축: F(지속형) / B(폭발형)
-#    여기서 M,P,I,F 는 "정방향" / E,X,C,B 는 "역채점"으로 계산합니다.
+#    * M,P,I,F 는 정방향 / E,X,C,B 는 역채점으로 처리
 # ─────────────────────────────────────────────
 
 A_ITEMS = [
@@ -91,61 +90,47 @@ D_ITEMS = [
 
 # ─────────────────────────────────────────────
 # 2. 세션 상태 초기화
-#    - mode: 현재 화면이 테스트인지(result인지) 구분
-#    - questions: 섞어놓은 48문항 저장
 # ─────────────────────────────────────────────
-if "mode" not in st.session_state:                 # 세션에 mode가 없으면
-    st.session_state.mode = "test"                 # 처음엔 테스트 화면으로 설정
-if "questions" not in st.session_state:            # 세션에 질문이 없으면
-    merged = A_ITEMS + B_ITEMS + C_ITEMS + D_ITEMS # 48문항을 모두 합치고
-    random.shuffle(merged)                         # 순서를 랜덤으로 섞은 다음
-    st.session_state.questions = merged            # 세션에 저장
+if "mode" not in st.session_state:
+    st.session_state.mode = "test"   # 처음엔 검사 화면
+if "questions" not in st.session_state:
+    merged = A_ITEMS + B_ITEMS + C_ITEMS + D_ITEMS
+    random.shuffle(merged)           # 48문항 섞기
+    st.session_state.questions = merged
 
 # ─────────────────────────────────────────────
 # 3. 점수 계산 함수
-#    - answers_dict: {1: 1~5, 2: 3, ...} 형태
-#    - questions_list: 위에서 섞어둔 48문항 리스트
-#    → 축별 점수(0~100), 축별 글자(M/E…), 최종 코드(MPCF...)를 리턴
 # ─────────────────────────────────────────────
 def compute_result(answers_dict, questions_list):
-    """사용자가 응답한 값을 기반으로 축별 점수와 최종 학습코드를 계산합니다."""
-    axis_scores = {"A": [], "B": [], "C": [], "D": []}  # 축별 점수 저장용 딕셔너리
+    """사용자 응답을 기반으로 축별 점수와 최종 학습 코드를 계산합니다."""
+    axis_scores = {"A": [], "B": [], "C": [], "D": []}
 
-    for idx, (text, axis, pole) in enumerate(questions_list, start=1):  # 48문항 순회
-        raw = answers_dict.get(idx, 3)             # 사용자가 입력한 값(없으면 3점)
-        if pole in ["M", "P", "I", "F"]:           # 정방향 문항이면
-            norm = (raw - 1) / 4 * 100             # 1→0%, 5→100% 로 환산
-        else:                                      # 역채점 문항(E/X/C/B)이면
-            rev = 6 - raw                          # 5↔1 뒤집기
-            norm = (rev - 1) / 4 * 100             # 다시 0~100으로 환산
-        axis_scores[axis].append(norm)             # 해당 축 리스트에 추가
+    for idx, (_text, axis, pole) in enumerate(questions_list, start=1):
+        raw = answers_dict.get(idx, 3)      # 기본값 3점
+        if pole in ["M", "P", "I", "F"]:    # 정방향 문항
+            norm = (raw - 1) / 4 * 100
+        else:                               # 역채점 문항
+            rev = 6 - raw
+            norm = (rev - 1) / 4 * 100
+        axis_scores[axis].append(norm)
 
-    # 축별 평균 점수 산출
-    final_axis = {ax: sum(vals) / len(vals) for ax, vals in axis_scores.items()}
+    final_axis = {ax: sum(v) / len(v) for ax, v in axis_scores.items()}
 
-    # 60% 기준으로 양측 코드 결정
-    letter_A = "M" if final_axis["A"] >= 60 else "E"  # 동기: 내적/외적
-    letter_B = "P" if final_axis["B"] >= 60 else "X"  # 전략: 계획/탐험
-    letter_C = "C" if final_axis["C"] >= 60 else "I"  # 정보: 구조/직관
-    letter_D = "F" if final_axis["D"] >= 60 else "B"  # 집중: 지속/폭발
+    letter_A = "M" if final_axis["A"] >= 60 else "E"
+    letter_B = "P" if final_axis["B"] >= 60 else "X"
+    letter_C = "C" if final_axis["C"] >= 60 else "I"
+    letter_D = "F" if final_axis["D"] >= 60 else "B"
 
-    code = f"{letter_A}{letter_B}{letter_C}{letter_D}"  # 최종 4자리 코드
+    code = f"{letter_A}{letter_B}{letter_C}{letter_D}"
 
     return {
-        "axis_scores": final_axis,              # {"A": 62.5, "B": ...}
-        "letters": {
-            "A": letter_A,
-            "B": letter_B,
-            "C": letter_C,
-            "D": letter_D,
-        },
+        "axis_scores": final_axis,
+        "letters": {"A": letter_A, "B": letter_B, "C": letter_C, "D": letter_D},
         "code": code,
     }
 
 # ─────────────────────────────────────────────
-# 4. 16가지 “학습 MBTI” 요약 서사
-#    - 코드 4자리에 따라 16개로 분기
-#    - 여기만 바꿔도 전체 톤 바뀜
+# 4. 16가지 학습 유형 프로필
 # ─────────────────────────────────────────────
 TYPE_PROFILES = {
     "MPCF": (
@@ -235,11 +220,6 @@ TYPE_PROFILES = {
 
 # ─────────────────────────────────────────────
 # 5. 축별(8개) 설명 블록
-#    A축: M/E
-#    B축: P/X
-#    C축: C/I
-#    D축: F/B
-#    → 결과 페이지 우측 박스에서 보여줄 내용
 # ─────────────────────────────────────────────
 MOTIVATION_BLOCKS = {
     "M": (
@@ -252,7 +232,7 @@ MOTIVATION_BLOCKS = {
         "### 🎯 동기와 태도 (외적 동기형)\n"
         "당신은 누군가가 지켜보거나, 결과가 비교되거나, 보상이 있는 상황에서 힘이 나는 타입입니다. "
         "이건 나쁜 게 아니라 ‘환경 세팅만 잘 하면 무한으로 당겨 쓸 수 있는 에너지’라는 뜻입니다. "
-        "랭킹, 출석 공개, 캡쳐 인증 같은 프레임을 공부에 연결하면 효과가 커집니다."
+        "랭킹, 출석 공개, 캡처 인증 같은 프레임을 공부에 연결하면 효과가 커집니다."
     ),
 }
 
@@ -302,19 +282,18 @@ FOCUS_BLOCKS = {
 }
 
 # ─────────────────────────────────────────────
-# 6. 테스트 화면 렌더링
+# 6. 테스트 화면
 # ─────────────────────────────────────────────
 def render_test_page():
-    """48문항을 입력받는 화면을 그립니다."""
     st.markdown("## 🧭 학습 MBTI (LMBI) 검사")
     st.markdown("아래 48문항에 대해 1~5점으로 응답해 주세요. (1: 전혀 아니다 ~ 5: 매우 그렇다)")
     st.markdown("---")
 
-    answers = {}                                     # 사용자 응답을 담을 딕셔너리
-    questions = st.session_state.questions           # 세션에 저장된 섞인 질문
+    answers = {}
+    questions = st.session_state.questions
 
-    for idx, (text, axis, pole) in enumerate(questions, start=1):   # 48문항 루프
-        answers[idx] = st.slider(                    # 슬라이더로 점수 입력
+    for idx, (text, _axis, _pole) in enumerate(questions, start=1):
+        answers[idx] = st.slider(
             label=f"{idx}. {text}",
             min_value=1,
             max_value=5,
@@ -322,30 +301,26 @@ def render_test_page():
             key=f"q{idx}",
         )
 
-    if st.button("📦 결과 보기"):                    # 결과 보기 버튼
-        result = compute_result(answers, questions)  # 점수 계산
-        st.session_state.result = result             # 세션에 결과 저장
-        st.session_state.answers = answers           # 필요하면 나중에 저장/전송
-        st.session_state.mode = "result"             # 화면 모드 변경
-        st.rerun()                  # 즉시 결과 페이지로 전환
-
-# ─────────────────────────────────────────────
-# 7. 결과 화면 렌더링
-#    - 좌: 축 게이지
-#    - 우: 축 설명 (hover/tap으로 내용 변경)
-# ─────────────────────────────────────────────
-def render_result_page():
-    """검사 결과를 보여주는 화면을 그립니다."""
-    if "result" not in st.session_state:             # 혹시 결과 없이 들어오면
-        st.session_state.mode = "test"               # 테스트 화면으로 돌려보냄
+    if st.button("📦 결과 보기"):
+        result = compute_result(answers, questions)
+        st.session_state.result = result
+        st.session_state.answers = answers
+        st.session_state.mode = "result"
         st.rerun()
 
-    result = st.session_state.result                 # 결과 꺼내기
-    axis_scores = result["axis_scores"]              # 축별 점수
-    letters = result["letters"]                      # 축별 코드(M/E...)
-    code = result["code"]                            # 최종 4자리 코드
+# ─────────────────────────────────────────────
+# 7. 결과 화면
+# ─────────────────────────────────────────────
+def render_result_page():
+    if "result" not in st.session_state:
+        st.session_state.mode = "test"
+        st.rerun()
 
-    # 16유형 설명 가져오기
+    result = st.session_state.result
+    axis_scores = result["axis_scores"]
+    letters = result["letters"]
+    code = result["code"]
+
     type_name, type_desc = TYPE_PROFILES.get(
         code,
         ("미분류형", "데이터가 기준보다 적어 임시로 분류되었습니다."),
@@ -357,7 +332,7 @@ def render_result_page():
     st.markdown("---")
     st.markdown("### 1. 학습 성향 프로필")
 
-    # 오른쪽 박스에 보낼 JSON payload 구성
+    # JS로 넘길 축별 설명 데이터
     hover_payload = {
         "A": {
             "title": "동기 (M ↔ E)",
@@ -385,27 +360,28 @@ def render_result_page():
         },
     }
 
-    hover_json = json.dumps(hover_payload, ensure_ascii=False)  # JS로 보낼 JSON
+    hover_json = json.dumps(hover_payload, ensure_ascii=False)
 
-    # HTML + CSS + JS로 커스텀 UI 구성
+    # 밝은 톤 UI용 HTML/CSS/JS
     custom_html = f"""
     <style>
     .lmbi-flex {{
         display: flex;
+        flex-direction: column;
         gap: 1.5rem;
-        align-items: stretch;
     }}
     .lmbi-left {{
-        flex: 3;
+        flex: 0 0 auto;
     }}
     .lmbi-right {{
-        flex: 2;
-        background: rgba(11, 32, 60, 0.35);
-        border: 1px solid rgba(150, 180, 230, 0.35);
+        flex: 0 0 auto;
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
         border-radius: 12px;
         padding: 1rem 1.25rem;
-        color: white;
-        min-height: 240px;
+        color: #111827;
+        min-height: 180px;
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
     }}
     .axis-row {{
         margin-bottom: 1.2rem;
@@ -415,31 +391,32 @@ def render_result_page():
         font-size: 0.95rem;
         display: flex;
         justify-content: space-between;
-        margin-bottom: 0.3rem;
-        color: white;
+        margin-bottom: 0.35rem;
+        color: #111827;
     }}
     .axis-bar {{
         width: 100%;
         height: 10px;
-        background: #2c2f33;
+        background: #e5e7eb;
         border-radius: 9999px;
         position: relative;
         cursor: pointer;
+        overflow: hidden;
     }}
     .axis-fill {{
         height: 100%;
-        background: #3b82f6;
+        background: linear-gradient(90deg, #60a5fa, #22c55e);
         border-radius: 9999px;
         width: 40%;
         transition: width 0.3s ease;
     }}
     .right-title {{
-        font-size: 1.05rem;
+        font-size: 1.0rem;
         font-weight: 700;
-        margin-bottom: 0.25rem;
+        margin-bottom: 0.2rem;
     }}
     .right-sub {{
-        font-size: 0.83rem;
+        font-size: 0.82rem;
         opacity: 0.8;
         margin-bottom: 0.7rem;
     }}
@@ -447,11 +424,6 @@ def render_result_page():
         font-size: 0.9rem;
         line-height: 1.5;
         white-space: pre-line;
-    }}
-    @media (max-width: 900px) {{
-        .lmbi-flex {{
-            flex-direction: column;
-        }}
     }}
     </style>
 
@@ -496,7 +468,7 @@ def render_result_page():
         </div>
         <div class="lmbi-right" id="axis-panel">
             <div class="right-title">학습 축 설명</div>
-            <div class="right-sub">왼쪽 막대 위에 마우스를 올리거나 탭하면 설명이 바뀝니다.</div>
+            <div class="right-sub">각 막대를 탭하거나 마우스를 올리면, 해당 축에 대한 해석이 여기에 표시됩니다.</div>
             <div class="right-body">
                 동기·전략·정보·집중 4개의 축은 각각 “왜 / 어떻게 / 어떤 방식으로 / 어떤 리듬으로” 공부하는지를 보여줍니다.
             </div>
@@ -522,9 +494,9 @@ def render_result_page():
     </script>
     """
 
-    st.components.v1.html(custom_html, height=420, scrolling=False)
+    # ★ 여기서 height를 600으로 넉넉하게 올려서 박스가 안 잘리게 함
+    st.components.v1.html(custom_html, height=600, scrolling=False)
 
-    # 실제 플래너에 적용할 수 있는 가이드
     st.markdown("---")
     st.markdown("### 2. 오늘 플래너에 이렇게 넣어보세요")
 
@@ -542,7 +514,6 @@ def render_result_page():
     else:
         st.markdown("- 25~40분짜리 짧은 세션 여러 개로 끊어두면 루틴이 덜 무너집니다.")
 
-    # 다시 검사하기 버튼
     if st.button("🔁 다시 검사하기"):
         merged = A_ITEMS + B_ITEMS + C_ITEMS + D_ITEMS
         random.shuffle(merged)
@@ -554,18 +525,19 @@ def render_result_page():
 # 8. 메인 엔트리
 # ─────────────────────────────────────────────
 def main():
-    """앱 전체 흐름을 제어하는 메인 함수입니다."""
-    # 다크톤 UI를 위한 간단한 스타일
+    # 전체 앱 배경을 밝은 톤으로 변경
     st.markdown(
         """
         <style>
-        .stApp { background-color: #0f172a; color: white; }
+        .stApp {{
+            background-color: #f3f4f6;
+            color: #111827;
+        }}
         </style>
         """,
         unsafe_allow_html=True,
     )
 
-    # 세션 모드에 따라 화면 분기
     if st.session_state.mode == "test":
         render_test_page()
     else:
